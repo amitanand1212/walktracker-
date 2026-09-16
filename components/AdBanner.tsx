@@ -6,13 +6,14 @@ import { BANNER_AD_UNIT_ID } from "@/ads/config";
 /**
  * Anchored adaptive banner shown above the bottom tab bar.
  *
- * Renders nothing in Expo Go (no native ads module). Outside Expo Go it stays
- * collapsed until an ad actually loads, so it never leaves an empty gap.
+ * Renders nothing in Expo Go (no native ads module), or on a platform with no
+ * real ad unit configured. Outside Expo Go it stays collapsed until an ad
+ * actually loads, so it never leaves an empty gap.
  */
 export default function AdBanner() {
   const [loaded, setLoaded] = useState(false);
 
-  if (!adsAvailable) return null;
+  if (!adsAvailable || !BANNER_AD_UNIT_ID) return null;
 
   // Lazy require so the native module is only loaded where it exists.
   // eslint-disable-next-line @typescript-eslint/no-var-requires

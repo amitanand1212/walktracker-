@@ -5,9 +5,8 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "walktracker",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "icon": "./assets/assets/images/logo-icon.png",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.walktracker.app",
@@ -21,12 +20,12 @@
         "foregroundImage": "./assets/assets/images/logo-adaptive.png",
         "backgroundColor": "#FFFFFF"
       },
-      "edgeToEdgeEnabled": true,
       "permissions": [
         "ACTIVITY_RECOGNITION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_HEALTH",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
       ]
     },
     "web": {
@@ -51,6 +50,14 @@
         {
           "androidAppId": "ca-app-pub-7760368408975742~6236466786",
           "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true
+          }
         }
       ]
     ],

@@ -2,18 +2,19 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { BarChart } from "react-native-gifted-charts";
-import { lastSevenDays, todayKey, type DayLog } from "@/store/useWalkStore";
+import { lastSevenDays, type DayLog } from "@/store/useWalkStore";
 import { C, cardShadow, STEP_LENGTH_M } from "@/theme";
 
 type Props = {
   logs: DayLog;
   goal: number;
+  /** Midnight-aware day key, owned by the parent so both tabs agree. */
+  today: string;
   topInset: number;
 };
 
-export default function HistoryScreen({ logs, goal, topInset }: Props) {
+export default function HistoryScreen({ logs, goal, today, topInset }: Props) {
   const week = lastSevenDays(logs);
-  const today = todayKey();
 
   const total = week.reduce((sum, d) => sum + d.steps, 0);
   const avg = Math.round(total / 7);

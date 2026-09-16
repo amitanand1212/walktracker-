@@ -4,6 +4,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <!-- Some OEMs expose the step counter behind the hardware feature flag. -->
   <uses-feature
@@ -16,6 +17,21 @@
       android:enabled="true"
       android:exported="false"
       android:foregroundServiceType="health" />
+
+    <!-- Restarts tracking after a reboot, but only if the user left it on.
+         Android 15+ blocks dataSync/camera/mediaPlayback/phoneCall/
+         mediaProjection/microphone services from BOOT_COMPLETED; "health"
+         is still permitted. -->
+    <receiver
+      android:name="expo.modules.stepcounter.BootReceiver"
+      android:enabled="true"
+      android:exported="true"
+      android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
   </application>
 
 </manifest>

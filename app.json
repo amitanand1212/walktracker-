@@ -56,7 +56,8 @@
         "expo-build-properties",
         {
           "android": {
-            "enableMinifyInReleaseBuilds": true
+            "enableMinifyInReleaseBuilds": true,
+            "kotlinVersion": "2.2.21"
           }
         }
       ]

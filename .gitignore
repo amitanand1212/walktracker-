@@ -32,3 +32,6 @@ yarn-error.*
 
 # env
 .env*.local
+
+# Gradle caches
+.gradle/

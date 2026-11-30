@@ -12,6 +12,7 @@ const PEAK_THRESHOLD = 1.18; // acceleration magnitude (in g) to register a peak
 const RESET_THRESHOLD = 1.05; // must drop below this before the next peak counts
 const MIN_STEP_INTERVAL = 260; // ms between steps (caps cadence, kills jitter)
 const SMOOTHING = 0.4; // low-pass factor for the magnitude signal
+const FLUSH_MS = 1000; // how often detected steps are pushed into the store
 
 // Decided once per launch: a dev/prod build on a phone with a step-counter
 // sensor uses the native foreground service; everything else (Expo Go, iOS,
@@ -22,15 +23,18 @@ const USE_SERVICE = StepCounter.isAvailable();
  * Live step counting.
  *
  * Preferred path (USE_SERVICE): an Android foreground service reads the
- * hardware step counter and keeps running with the app backgrounded. The store
- * is kept in sync from the service's absolute "steps today" value.
+ * hardware step counter and keeps running with the app backgrounded. Its
+ * absolute "steps today" goes into the store's `sensor` bucket, which is added
+ * to — never overwrites — steps entered with the quick-add buttons.
  *
  * Fallback path: low-pass the accelerometer magnitude and count peaks. Works in
  * Expo Go without permissions, but only while the app is in the foreground.
+ * Detected steps are batched once a second so a walk doesn't trigger a store
+ * write (and a re-render) on every single footfall.
  */
 export function usePedometer() {
   const addSteps = useWalkStore((s) => s.addSteps);
-  const setSteps = useWalkStore((s) => s.setSteps);
+  const setSensorSteps = useWalkStore((s) => s.setSensorSteps);
   // Toggle state lives in the store so it persists and defaults to on.
   const enabled = useWalkStore((s) => s.tracking);
   const setEnabled = useWalkStore((s) => s.setTracking);
@@ -53,7 +57,7 @@ export function usePedometer() {
 
     const sync = async () => {
       const s = await StepCounter.getTodaySteps();
-      if (!cancelled) setSteps(s);
+      if (!cancelled) setSensorSteps(s);
     };
 
     (async () => {
@@ -81,7 +85,7 @@ export function usePedometer() {
 
       setStatus("tracking");
       await sync();
-      stepSub = StepCounter.addListener((e) => setSteps(e.steps));
+      stepSub = StepCounter.addListener((e) => setSensorSteps(e.steps));
       // Re-sync whenever the app returns to the foreground.
       appSub = AppState.addEventListener("change", (state) => {
         if (state === "active") sync();
@@ -93,21 +97,35 @@ export function usePedometer() {
       stepSub?.remove();
       appSub?.remove();
     };
-  }, [enabled, hydrated, setSteps]);
+  }, [enabled, hydrated, setSensorSteps, setEnabled]);
 
   /* ------------------------- accelerometer fallback ----------------------- */
   const subRef = useRef<{ remove: () => void } | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pendingRef = useRef(0);
   const smoothRef = useRef(1);
   const armedRef = useRef(true);
   const lastStepRef = useRef(0);
 
+  const flushAccel = useCallback(() => {
+    const n = pendingRef.current;
+    if (n <= 0) return;
+    pendingRef.current = 0;
+    addSteps(n);
+  }, [addSteps]);
+
   const stopAccel = useCallback(() => {
     subRef.current?.remove();
     subRef.current = null;
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    flushAccel(); // don't lose the steps detected since the last tick
     smoothRef.current = 1;
     armedRef.current = true;
     lastStepRef.current = 0;
-  }, []);
+  }, [flushAccel]);
 
   useEffect(() => {
     if (USE_SERVICE || !hydrated) return;
@@ -138,7 +156,7 @@ export function usePedometer() {
           ) {
             armedRef.current = false;
             lastStepRef.current = now;
-            addSteps(1);
+            pendingRef.current += 1;
           } else if (smooth < RESET_THRESHOLD) {
             armedRef.current = true;
           }
@@ -148,6 +166,7 @@ export function usePedometer() {
           return;
         }
         subRef.current = sub;
+        timerRef.current = setInterval(flushAccel, FLUSH_MS);
         setStatus("tracking");
       } catch {
         if (cancelled) return;
@@ -164,7 +183,7 @@ export function usePedometer() {
       cancelled = true;
       stopAccel();
     };
-  }, [enabled, hydrated, addSteps, stopAccel]);
+  }, [enabled, hydrated, flushAccel, stopAccel, setEnabled]);
 
   useEffect(() => stopAccel, [stopAccel]);
 

@@ -2,8 +2,9 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  BackHandler,
   Image,
   Pressable,
   ScrollView,
@@ -19,7 +20,8 @@ import SettingsScreen from "@/components/SettingsScreen";
 import Sparkline from "@/components/Sparkline";
 import StepDial from "@/components/StepDial";
 import { usePedometer } from "@/hooks/usePedometer";
-import { lastSevenDays, todayKey, useWalkStore } from "@/store/useWalkStore";
+import { useToday } from "@/hooks/useToday";
+import { lastSevenDays, mergeDays, useWalkStore } from "@/store/useWalkStore";
 import { BG_GRADIENT, C, GOAL_GRADIENT, STEP_LENGTH_M } from "@/theme";
 
 export type Tab = "home" | "history" | "settings";
@@ -29,14 +31,18 @@ export default function Home() {
   const [tab, setTab] = useState<Tab>("home");
 
   const goal = useWalkStore((s) => s.goal);
-  const logs = useWalkStore((s) => s.logs);
-  const hydrated = useWalkStore((s) => s.hydrated);
+  const manual = useWalkStore((s) => s.manual);
+  const sensor = useWalkStore((s) => s.sensor);
   const addSteps = useWalkStore((s) => s.addSteps);
   const setGoal = useWalkStore((s) => s.setGoal);
   const reset = useWalkStore((s) => s.reset);
   const { status, enabled, setEnabled, background } = usePedometer();
 
-  const steps = logs[todayKey()] ?? 0;
+  const today = useToday();
+  // Merged here rather than inside a selector: returning a fresh object from a
+  // zustand selector would re-render on every unrelated store change.
+  const logs = useMemo(() => mergeDays(manual, sensor), [manual, sensor]);
+  const steps = logs[today] ?? 0;
   const progress = goal > 0 ? steps / goal : 0;
   const pct = Math.min(100, Math.round(progress * 100));
 
@@ -54,6 +60,17 @@ export default function Home() {
   const greeting = getGreeting();
   const motivate = getMotivation(progress);
 
+  // Tabs are local state, not routes, so there is no back stack — send the
+  // hardware back button to Home instead of letting it close the app.
+  useEffect(() => {
+    if (tab === "home") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setTab("home");
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
+
   const tap = (amount: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     addSteps(amount);
@@ -65,8 +82,7 @@ export default function Home() {
 
   return (
     <LinearGradient colors={BG_GRADIENT} style={styles.fill}>
-      {tab === "home" &&
-        (hydrated ? (
+      {tab === "home" && (
           <ScrollView
             style={styles.fill}
             contentContainerStyle={{
@@ -253,12 +269,15 @@ export default function Home() {
               </View>
             </View>
           </ScrollView>
-        ) : (
-          <View style={styles.flexCenter} />
-        ))}
+      )}
 
       {tab === "history" && (
-        <HistoryScreen logs={logs} goal={goal} topInset={insets.top} />
+        <HistoryScreen
+          logs={logs}
+          goal={goal}
+          today={today}
+          topInset={insets.top}
+        />
       )}
 
       {tab === "settings" && (
@@ -409,7 +428,6 @@ function statusText(
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  flexCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
 
   greeting: {
     color: C.text,

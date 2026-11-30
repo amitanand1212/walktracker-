@@ -14,6 +14,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import java.util.Locale
 
@@ -31,6 +32,15 @@ class StepCounterService : Service(), SensorEventListener {
     private const val CHANNEL_ID = "walk_tracker_steps"
     private const val NOTIF_ID = 4815
 
+    // Keep these in sync with STEP_LENGTH_M / the calorie factor in theme.ts —
+    // the notification and the in-app cards must not disagree.
+    private const val STEP_LENGTH_M = 0.762
+    private const val KCAL_PER_STEP = 0.04
+
+    // The sensor can fire many times a second while walking. Redrawing the
+    // notification that often is pure battery drain, so rate-limit it.
+    private const val NOTIF_MIN_INTERVAL_MS = 2_000L
+
     @Volatile
     var isRunning = false
       private set
@@ -38,17 +48,30 @@ class StepCounterService : Service(), SensorEventListener {
 
   private var sensorManager: SensorManager? = null
   private var stepSensor: Sensor? = null
+  private var lastNotifiedSteps = -1
+  private var lastNotifiedAt = 0L
 
   override fun onCreate() {
     super.onCreate()
     createChannel()
-    startForegroundWithNotif(StepStore.getTodaySteps(this))
+
+    val startedForeground = runCatching {
+      startForegroundWithNotif(StepStore.getTodaySteps(this))
+    }.isSuccess
+    if (!startedForeground) {
+      // e.g. ACTIVITY_RECOGNITION revoked while we were stopped: a "health"
+      // foreground service is not allowed without it.
+      stopSelf()
+      return
+    }
 
     sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     stepSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-    stepSensor?.let {
-      sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+    if (stepSensor == null) {
+      stopSelf()
+      return
     }
+    sensorManager?.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
     isRunning = true
   }
 
@@ -59,7 +82,16 @@ class StepCounterService : Service(), SensorEventListener {
   override fun onSensorChanged(event: SensorEvent?) {
     val cumulative = event?.values?.firstOrNull() ?: return
     val steps = StepStore.update(this, cumulative)
-    updateNotification(steps)
+
+    // Nothing new to report — skip both the redraw and the broadcast.
+    if (steps == lastNotifiedSteps) return
+
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastNotifiedAt >= NOTIF_MIN_INTERVAL_MS) {
+      lastNotifiedAt = now
+      updateNotification(steps)
+    }
+    lastNotifiedSteps = steps
 
     sendBroadcast(
       Intent(ACTION_STEP_UPDATE).apply {
@@ -102,8 +134,8 @@ class StepCounterService : Service(), SensorEventListener {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
       )
     }
-    val calories = Math.round(steps * 0.04).toInt()
-    val distanceKm = steps * 0.762 / 1000.0
+    val calories = Math.round(steps * KCAL_PER_STEP).toInt()
+    val distanceKm = steps * STEP_LENGTH_M / 1000.0
     val title = String.format(Locale.US, "👟 %,d steps today", steps)
     val text = String.format(
       Locale.US, "🔥 %d kcal   ·   📍 %.2f km", calories, distanceKm
@@ -131,7 +163,9 @@ class StepCounterService : Service(), SensorEventListener {
   }
 
   private fun updateNotification(steps: Int) {
-    getSystemService(NotificationManager::class.java)
-      .notify(NOTIF_ID, buildNotification(steps))
+    runCatching {
+      getSystemService(NotificationManager::class.java)
+        .notify(NOTIF_ID, buildNotification(steps))
+    }
   }
 }

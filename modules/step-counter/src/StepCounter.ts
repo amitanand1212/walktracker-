@@ -9,6 +9,7 @@ type NativeStepCounter = {
   getTodaySteps(): Promise<number>;
   start(): Promise<boolean>;
   stop(): Promise<void>;
+  resetToday(): Promise<void>;
   addListener(
     event: "onStepUpdate",
     listener: (e: StepUpdateEvent) => void
@@ -61,6 +62,14 @@ export const StepCounter = {
 
   stop(): Promise<void> {
     return native?.stop() ?? Promise.resolve();
+  },
+
+  /**
+   * Rebases the service's running total to zero for today. Without this, the
+   * service's next reading would immediately undo "Reset progress".
+   */
+  resetToday(): Promise<void> {
+    return native?.resetToday() ?? Promise.resolve();
   },
 
   addListener(cb: (e: StepUpdateEvent) => void): { remove: () => void } {

@@ -39,13 +39,15 @@ class StepCounterModule : Module() {
           )
         }
       }
-      val filter = IntentFilter(StepCounterService.ACTION_STEP_UPDATE)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-      } else {
-        @Suppress("UnspecifiedRegisterReceiverFlag")
-        context.registerReceiver(receiver, filter)
-      }
+      // RECEIVER_NOT_EXPORTED on every API level — without it, pre-Android 13
+      // registers an implicitly exported receiver that another app could spoof
+      // step updates into.
+      ContextCompat.registerReceiver(
+        context,
+        receiver,
+        IntentFilter(StepCounterService.ACTION_STEP_UPDATE),
+        ContextCompat.RECEIVER_NOT_EXPORTED
+      )
     }
 
     OnDestroy {
@@ -73,14 +75,26 @@ class StepCounterModule : Module() {
         promise.resolve(false)
         return@AsyncFunction
       }
-      ContextCompat.startForegroundService(
-        context, Intent(context, StepCounterService::class.java)
-      )
-      promise.resolve(true)
+      val started = runCatching {
+        ContextCompat.startForegroundService(
+          context, Intent(context, StepCounterService::class.java)
+        )
+      }.isSuccess
+      // Remembered so BootReceiver can bring tracking back after a reboot.
+      if (started) StepStore.setEnabled(context, true)
+      promise.resolve(started)
     }
 
     AsyncFunction("stop") { promise: Promise ->
+      StepStore.setEnabled(context, false)
       context.stopService(Intent(context, StepCounterService::class.java))
+      promise.resolve(null)
+    }
+
+    // Rebases the service's running total so "Reset progress" isn't undone by
+    // the next sensor reading.
+    AsyncFunction("resetToday") { promise: Promise ->
+      StepStore.resetToday(context)
       promise.resolve(null)
     }
   }

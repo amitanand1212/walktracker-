@@ -1,0 +1,16 @@
+.gradle/
+build/
+/app/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+
+# Signing secrets: never commit these.
+keystore.properties
+*.jks
+*.keystore
+
+# Play upload certificate (regenerate from upload.jks if needed)
+upload_certificate.pem

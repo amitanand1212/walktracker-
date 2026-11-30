@@ -57,6 +57,9 @@ In **Play Console → App content**, you may be asked to justify:
   so daily step tracking continues." Provide a short screen recording showing the
   ongoing notification (Play sometimes requests this).
 - **`POST_NOTIFICATIONS`** — for the ongoing step-tracking notification.
+- **`RECEIVE_BOOT_COMPLETED`** — normal permission, no Play declaration
+  needed. Used to restart step counting after a reboot, and only when the user
+  left the live counter switched on.
 
 ---
 

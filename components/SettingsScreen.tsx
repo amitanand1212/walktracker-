@@ -49,8 +49,6 @@ export default function SettingsScreen({
   background,
   topInset,
 }: Props) {
-  const [reminders, setReminders] = useState(true);
-  const [sound, setSound] = useState(false);
   const [legal, setLegal] = useState<"privacy" | "about" | null>(null);
   const version = Constants.expoConfig?.version ?? "1.0.0";
 
@@ -155,7 +153,7 @@ export default function SettingsScreen({
       </View>
 
       {/* Tracking */}
-      <Text style={styles.section}>Tracking & Alerts</Text>
+      <Text style={styles.section}>Tracking</Text>
       <View style={styles.card}>
         <Row
           icon="walk"
@@ -172,42 +170,6 @@ export default function SettingsScreen({
             }}
             trackColor={{ false: "#E2E8F0", true: "rgba(124,58,237,0.5)" }}
             thumbColor={enabled ? C.purple : "#fff"}
-          />
-        </Row>
-        <Row
-          icon="notifications"
-          tint="rgba(249,115,22,0.12)"
-          iconColor={C.orange}
-          label="Daily reminders"
-          sub="Nudge me to hit my goal"
-          border
-        >
-          <Switch
-            value={reminders}
-            onValueChange={(v) => {
-              Haptics.selectionAsync().catch(() => {});
-              setReminders(v);
-            }}
-            trackColor={{ false: "#E2E8F0", true: "rgba(124,58,237,0.5)" }}
-            thumbColor={reminders ? C.purple : "#fff"}
-          />
-        </Row>
-        <Row
-          icon="volume-high"
-          tint="rgba(34,197,94,0.12)"
-          iconColor={C.green}
-          label="Sound effects"
-          sub="Play sounds on milestones"
-          border
-        >
-          <Switch
-            value={sound}
-            onValueChange={(v) => {
-              Haptics.selectionAsync().catch(() => {});
-              setSound(v);
-            }}
-            trackColor={{ false: "#E2E8F0", true: "rgba(124,58,237,0.5)" }}
-            thumbColor={sound ? C.purple : "#fff"}
           />
         </Row>
       </View>
